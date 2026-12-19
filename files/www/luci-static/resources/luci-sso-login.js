@@ -8,15 +8,68 @@
 	var SEP_ID = 'luci-sso-separator';
 	var MSG_ID = 'luci-sso-message';
 
-	var BTN_LABEL = 'Login with SSO';
-	var BTN_BUSY_LABEL = 'Redirecting...';
-
 	// How long the button waits for the browser to leave the page. The router
 	// answers the click at once with a redirect to the IdP, so a page still
 	// here after this long means the browser cannot reach the IdP.
 	var IDP_TIMEOUT_MS = 15000;
-	var IDP_TIMEOUT_TEXT = 'The identity provider is not responding. ' +
-		'Check that this device can reach it, then try again.';
+
+	// The words LuCI puts on its own "Log in" button, per language. They are
+	// how findPrimaryButton() recognises that button, and the language they
+	// belong to is the language the SSO button then speaks.
+	//
+	// The page itself cannot tell us the language: the login page is rendered
+	// with <html lang="en"> even when LuCI shows it in another language, so the
+	// label of LuCI's own button is the only reliable signal.
+	var STRINGS = {
+		'en': {
+			primary: /Log in|Login|Sign in/i,
+			label: 'Login with SSO',
+			busy: 'Redirecting...',
+			separator: '— or —',
+			timeout: 'The identity provider is not responding. ' +
+				'Check that this device can reach it, then try again.'
+		},
+		'de': {
+			primary: /Anmelden/i,
+			label: 'Login with SSO',
+			busy: 'Redirecting...',
+			separator: '— or —',
+			timeout: 'The identity provider is not responding. ' +
+				'Check that this device can reach it, then try again.'
+		},
+		'zh-tw': {
+			primary: /登錄|登入/,
+			label: '使用 SSO 登入',
+			busy: '正在前往登入頁…',
+			separator: '— 或 —',
+			timeout: '登入服務沒有回應，請確認這台裝置連得到身分提供者後再試一次。'
+		},
+		'zh-cn': {
+			primary: /登录/,
+			label: '使用 SSO 登录',
+			busy: '正在跳转到登录页…',
+			separator: '— 或 —',
+			timeout: '登录服务没有响应，请确认此设备能访问身份提供者后再试一次。'
+		}
+	};
+	// zh-cn is tried before zh-tw: "登录" is Simplified only, while zh-tw's
+	// patterns hold no character that Simplified Chinese also uses for "log in".
+	var LANG_ORDER = ['en', 'de', 'zh-cn', 'zh-tw'];
+
+	// The language of the page, set once LuCI's own button has been found.
+	var lang = 'en';
+
+	function t(key) {
+		return (STRINGS[lang] || STRINGS.en)[key];
+	}
+
+	// The language whose "Log in" wording matches label, or null.
+	function languageOf(label) {
+		for (var i = 0; i < LANG_ORDER.length; i++) {
+			if (STRINGS[LANG_ORDER[i]].primary.test(label)) return LANG_ORDER[i];
+		}
+		return null;
+	}
 
 	var redirectTimer = null;
 
@@ -45,7 +98,11 @@
 				// label in value=, not as a text node, so textContent is empty
 				// for the generic template's submit input.
 				var label = (c.tagName === 'INPUT') ? (c.value || '') : (c.textContent || '');
-				if (label.match(/Log in|Anmelden|Login|Sign in/i) || c.classList.contains('cbi-button-apply')) {
+				var found = languageOf(label);
+				if (found || c.classList.contains('cbi-button-apply')) {
+					// An unrecognised label on the generic template's submit
+					// input still marks the button; keep English for it.
+					lang = found || 'en';
 					return c;
 				}
 			}
@@ -62,7 +119,7 @@
 		// separator stays readable on light and dark themes alike.
 		separator.style.opacity = '0.7';
 		separator.style.fontSize = '0.9em';
-		separator.textContent = '— or —';
+		separator.textContent = t('separator');
 		return separator;
 	}
 
@@ -76,20 +133,20 @@
 		ssoBtn.className = 'btn cbi-button cbi-button-action important';
 		ssoBtn.style.width = '100%';
 		ssoBtn.style.marginTop = '5px';
-		ssoBtn.textContent = BTN_LABEL;
+		ssoBtn.textContent = t('label');
 
 		ssoBtn.onclick = function(e) {
 			e.preventDefault();
 			hideMessage();
 			clearTimeout(redirectTimer);
 			ssoBtn.disabled = true;
-			ssoBtn.textContent = BTN_BUSY_LABEL;
+			ssoBtn.textContent = t('busy');
 
 			// Still on this page after the timeout: the browser is stuck on
 			// its way to the IdP. Give the button back and say why.
 			redirectTimer = setTimeout(function() {
 				resetButton();
-				showMessage(IDP_TIMEOUT_TEXT);
+				showMessage(t('timeout'));
 			}, IDP_TIMEOUT_MS);
 
 			// Always start the SSO flow over HTTPS, even from an HTTP page: every
@@ -113,7 +170,7 @@
 		var ssoBtn = document.getElementById(BTN_ID);
 		if (ssoBtn) {
 			ssoBtn.disabled = false;
-			ssoBtn.textContent = BTN_LABEL;
+			ssoBtn.textContent = t('label');
 		}
 	}
 

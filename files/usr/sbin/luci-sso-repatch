@@ -17,6 +17,14 @@ TEMPLATE_DIR="/usr/share/ucode/luci/template"
 SCRIPT="/luci-static/resources/luci-sso-login.js"
 MARK="luci-sso-login.js"
 
+# The script's URL carries a hash of its contents. Browsers cache the file, and
+# without a changing URL they keep running the old one after an upgrade until
+# the cache expires. The package runs this command on every install and
+# upgrade, so the hash follows the installed file.
+WWW_ROOT="${WWW_ROOT:-/www}"
+VERSION="$(md5sum "$WWW_ROOT$SCRIPT" 2>/dev/null | cut -c1-12)"
+[ -n "$VERSION" ] && SCRIPT="$SCRIPT?v=$VERSION"
+
 usage() {
 	echo "Usage: luci-sso-repatch [--remove]"
 	echo "Add the SSO login button to LuCI's login templates, or remove it."
